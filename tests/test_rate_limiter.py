@@ -66,7 +66,14 @@ def test_message_replies_use_the_same_limiter_as_direct_sends(clock: _Clock, mon
 
         async def post(*_args: object, **_kwargs: object) -> dict:
             sent_at.append(clock.now)
-            return {"message_id": 10, "date": 0, "chat": {"id": -123, "type": "supergroup"}, "text": "Answer", "message_thread_id": 42, "is_topic_message": True}
+            return {
+                "message_id": 10,
+                "date": 0,
+                "chat": {"id": -123, "type": "supergroup"},
+                "text": "Answer",
+                "message_thread_id": 42,
+                "is_topic_message": True,
+            }
 
         # Stub the transport so real ExtBot and Message methods run without a network.
         monkeypatch.setattr(type(bot.request), "post", post)
@@ -91,7 +98,9 @@ def test_short_bursts_still_respect_the_rolling_group_limit(clock: _Clock) -> No
 
         # Exhaust a minute's budget, then continue far enough to test its expiry.
         for index in range(45):
-            await limiter.process_request(send, (), {}, "sendMessage", {"chat_id": -123, "message_thread_id": index % 2}, None)
+            await limiter.process_request(
+                send, (), {}, "sendMessage", {"chat_id": -123, "message_thread_id": index % 2}, None
+            )
 
         assert sent_at[:3] == [100, 100, 100]
         assert sent_at[20] == pytest.approx(160.1)
@@ -102,7 +111,9 @@ def test_short_bursts_still_respect_the_rolling_group_limit(clock: _Clock) -> No
 
 
 @pytest.mark.parametrize("use_timedelta", [False, True])
-def test_flood_control_waits_then_retries_the_original_request(clock: _Clock, monkeypatch: pytest.MonkeyPatch, use_timedelta: bool) -> None:
+def test_flood_control_waits_then_retries_the_original_request(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch, use_timedelta: bool
+) -> None:
     if use_timedelta:
         monkeypatch.setenv("PTB_TIMEDELTA", "1")
     else:
@@ -111,7 +122,9 @@ def test_flood_control_waits_then_retries_the_original_request(clock: _Clock, mo
     callback = AsyncMock(side_effect=[RetryAfter(retry_after), {"message_id": 10}])
     limiter = _TelegramRateLimiter()
 
-    result = asyncio.run(limiter.process_request(callback, ("original",), {"text": "Answer"}, "sendMessage", {"chat_id": -123}, None))
+    result = asyncio.run(
+        limiter.process_request(callback, ("original",), {"text": "Answer"}, "sendMessage", {"chat_id": -123}, None)
+    )
 
     assert result == {"message_id": 10}
     assert clock.now == pytest.approx(115.1)
@@ -201,7 +214,9 @@ def test_buttons_and_typing_do_not_wait_for_chat_output(clock: _Clock, endpoint:
             await finish.wait()
             return True
 
-        request = asyncio.create_task(limiter.process_request(slow_send, (), {}, "sendMessage", {"chat_id": -123}, None))
+        request = asyncio.create_task(
+            limiter.process_request(slow_send, (), {}, "sendMessage", {"chat_id": -123}, None)
+        )
         await asyncio.wait_for(started.wait(), 1)
 
         callback = AsyncMock(return_value=True)

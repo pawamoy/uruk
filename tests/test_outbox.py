@@ -63,9 +63,12 @@ def test_caller_cancellation_leaves_delivery_running(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("failure", ["timeout", "server", "flood"])
-def test_network_failures_retry_beyond_three_attempts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
+def test_network_failures_retry_beyond_three_attempts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
     monkeypatch.setenv("PTB_TIMEDELTA", "1")
     error = {"timeout": TimedOut(), "server": TelegramError("Invalid server response"), "flood": RetryAfter(0)}[failure]
+
     async def scenario() -> None:
         sender = AsyncMock(side_effect=[error for _ in range(6)] + [{"message_id": 10}])
         outbox = _Outbox(tmp_path / "outbox.sqlite3", sender, AsyncMock())
@@ -93,7 +96,16 @@ def test_files_survive_cancellation_and_restart(tmp_path: Path, operation: str, 
 
         path = tmp_path / "outbox.sqlite3"
         outbox = _Outbox(path, stalled_send, AsyncMock())
-        request = asyncio.create_task(outbox.send(operation, {"chat_id": -123, field: InputFile(b"original attachment bytes", filename="result.bin"), "caption": "Result"}))
+        request = asyncio.create_task(
+            outbox.send(
+                operation,
+                {
+                    "chat_id": -123,
+                    field: InputFile(b"original attachment bytes", filename="result.bin"),
+                    "caption": "Result",
+                },
+            )
+        )
         await started.wait()
         await outbox.stop()
         await _cancel(request)
@@ -128,7 +140,9 @@ def test_whole_answer_is_saved_before_rendering(tmp_path: Path) -> None:
 
         path = tmp_path / "outbox.sqlite3"
         outbox = _Outbox(path, AsyncMock(), stalled_prepare)
-        request = asyncio.create_task(outbox.send("renderText", {"chat_id": -123, "text": "The entire original answer"}))
+        request = asyncio.create_task(
+            outbox.send("renderText", {"chat_id": -123, "text": "The entire original answer"})
+        )
         await rendering.wait()
 
         with contextlib.closing(sqlite3.connect(path)) as connection:
@@ -221,9 +235,13 @@ def test_topic_order_is_preserved_while_other_topics_can_progress(tmp_path: Path
             return {"message_id": 10}
 
         outbox = _Outbox(tmp_path / "outbox.sqlite3", send, AsyncMock())
-        first = asyncio.create_task(outbox.send("sendMessage", {"chat_id": -123, "message_thread_id": 42, "text": "First"}))
+        first = asyncio.create_task(
+            outbox.send("sendMessage", {"chat_id": -123, "message_thread_id": 42, "text": "First"})
+        )
         await _wait_until(lambda: calls == ["First"])
-        second = asyncio.create_task(outbox.send("sendMessage", {"chat_id": -123, "message_thread_id": 42, "text": "Second"}))
+        second = asyncio.create_task(
+            outbox.send("sendMessage", {"chat_id": -123, "message_thread_id": 42, "text": "Second"})
+        )
         other = await outbox.send("sendMessage", {"chat_id": -123, "message_thread_id": 99, "text": "Other topic"})
 
         assert other == {"message_id": 10}
@@ -238,7 +256,19 @@ def test_topic_order_is_preserved_while_other_topics_can_progress(tmp_path: Path
 def test_a_blocked_answer_can_be_recovered_in_another_topic(tmp_path: Path) -> None:
     async def scenario() -> None:
         sender = AsyncMock(side_effect=BadRequest("message thread not found"))
-        prepare = AsyncMock(return_value=[("sendMessage", {"chat_id": -123, "message_thread_id": 42, "text": "Original answer", "reply_parameters": {"message_id": 999}})])
+        prepare = AsyncMock(
+            return_value=[
+                (
+                    "sendMessage",
+                    {
+                        "chat_id": -123,
+                        "message_thread_id": 42,
+                        "text": "Original answer",
+                        "reply_parameters": {"message_id": 999},
+                    },
+                )
+            ]
+        )
         outbox = _Outbox(tmp_path / "outbox.sqlite3", sender, prepare)
 
         with pytest.raises(_DeliveryError):
@@ -274,7 +304,9 @@ def test_cancelling_an_in_flight_question_removes_its_buttons_after_delivery(tmp
 
         outbox = _Outbox(tmp_path / "outbox.sqlite3", send, AsyncMock())
         markup = InlineKeyboardMarkup([[InlineKeyboardButton("Skip", callback_data="a:123:skip")]])
-        request = asyncio.create_task(outbox.send("sendMessage", {"chat_id": -123, "text": "Start this issue?", "reply_markup": markup}))
+        request = asyncio.create_task(
+            outbox.send("sendMessage", {"chat_id": -123, "text": "Start this issue?", "reply_markup": markup})
+        )
         await started.wait()
 
         await _cancel(request)
@@ -299,7 +331,9 @@ def test_replayed_questions_do_not_resurrect_old_buttons(tmp_path: Path) -> None
         path = tmp_path / "outbox.sqlite3"
         outbox = _Outbox(path, stalled_send, AsyncMock())
         markup = InlineKeyboardMarkup([[InlineKeyboardButton("Allow", callback_data="p:123:a")]])
-        request = asyncio.create_task(outbox.send("sendMessage", {"chat_id": -123, "text": "Allow this?", "reply_markup": markup}))
+        request = asyncio.create_task(
+            outbox.send("sendMessage", {"chat_id": -123, "text": "Allow this?", "reply_markup": markup})
+        )
         await started.wait()
         await outbox.stop()
         await _cancel(request)
@@ -319,7 +353,9 @@ def test_replayed_questions_do_not_resurrect_old_buttons(tmp_path: Path) -> None
     asyncio.run(scenario())
 
 
-def test_direct_sends_and_message_shortcuts_both_use_durable_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_direct_sends_and_message_shortcuts_both_use_durable_delivery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async def scenario() -> None:
         async def send(operation: str, data: dict) -> dict:
             return await bot.deliver(operation, data)

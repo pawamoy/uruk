@@ -295,7 +295,9 @@ class ClaudeAgentTask:
                     answers[question["question"]] = await self.ui.ask_question(self.info.topic_id, question)
             except _InteractionCancelledError:
                 await self.ui.send_activity(self.info.topic_id, "⏹ Question cancelled. Ask again when needed.")
-                return PermissionResultDeny(message="The user did not answer. Do not assume an answer; ask again when needed.")
+                return PermissionResultDeny(
+                    message="The user did not answer. Do not assume an answer; ask again when needed."
+                )
             return PermissionResultAllow(updated_input={**input_data, "answers": answers})
 
         allowed = await self.ui.ask_permission(self.info.topic_id, tool_name, input_data or {})

@@ -55,7 +55,17 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def bot(tmp_path: Path) -> UrukBot:
-    config = Config(token="test", chat_id=-123, owner_id=456, repos_root=tmp_path, permission_mode="default", model=None, data_dir=tmp_path, repo_prefixes={}, interaction_timeout=10)  # noqa: S106
+    config = Config(
+        token="test",  # noqa: S106
+        chat_id=-123,
+        owner_id=456,
+        repos_root=tmp_path,
+        permission_mode="default",
+        model=None,
+        data_dir=tmp_path,
+        repo_prefixes={},
+        interaction_timeout=10,
+    )
     bot = UrukBot(config)
     bot.app = MagicMock()
     bot.app.bot = AsyncMock()
@@ -64,7 +74,14 @@ def bot(tmp_path: Path) -> UrukBot:
 
 
 def _message(bot: UrukBot, text: str, topic_id: int | None) -> Message:
-    message = Message(message_id=10, date=datetime.now(UTC), chat=Chat(-123, "supergroup"), from_user=User(456, "Owner", is_bot=False), text=text, message_thread_id=topic_id)
+    message = Message(
+        message_id=10,
+        date=datetime.now(UTC),
+        chat=Chat(-123, "supergroup"),
+        from_user=User(456, "Owner", is_bot=False),
+        text=text,
+        message_thread_id=topic_id,
+    )
     message.set_bot(bot._application().bot)
     return message
 
@@ -74,7 +91,13 @@ def _update(bot: UrukBot, text: str = "hello", topic_id: int | None = 42) -> Upd
 
 
 def _button(bot: UrukBot, data: str, topic_id: int | None = 42) -> Update:
-    query = CallbackQuery(id="button", from_user=User(456, "Owner", is_bot=False), chat_instance="chat", message=_message(bot, "question", topic_id), data=data)
+    query = CallbackQuery(
+        id="button",
+        from_user=User(456, "Owner", is_bot=False),
+        chat_instance="chat",
+        message=_message(bot, "question", topic_id),
+        data=data,
+    )
     query.set_bot(bot._application().bot)
     return Update(update_id=2, callback_query=query)
 
@@ -206,7 +229,9 @@ def test_run_bot_reexecutes_when_restart_was_requested(bot: UrukBot, monkeypatch
         ("luna", "gpt-6-luna"),
     ],
 )
-def test_codex_model_commands_start_latest_models(bot: UrukBot, command: str, expected_model: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_codex_model_commands_start_latest_models(
+    bot: UrukBot, command: str, expected_model: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async def scenario() -> None:
         repo = bot.config.data_dir / "project"
         repo.mkdir()
@@ -267,7 +292,9 @@ def test_prompt_dialogue_handles_general_topic_ids(bot: UrukBot, monkeypatch: py
         assert started.await_args.args[4:] == (str(repo), "Fix the bug")
         assert not bot.pending
         assert not bot.awaiting_text
-        assert all(call.kwargs.get("message_thread_id") != 1 for call in bot._application().bot.send_message.await_args_list)
+        assert all(
+            call.kwargs.get("message_thread_id") != 1 for call in bot._application().bot.send_message.await_args_list
+        )
 
     asyncio.run(scenario())
 
@@ -435,7 +462,11 @@ def test_send_failure_does_not_leave_a_waiter(bot: UrukBot, text_only: bool) -> 
     async def scenario() -> None:
         bot._application().bot.send_message.side_effect = BadRequest("thread not found")
 
-        request = bot._request_dialogue_text(42, "Type an answer") if text_only else bot.ask_question(42, {"question": "Choose"})
+        request = (
+            bot._request_dialogue_text(42, "Type an answer")
+            if text_only
+            else bot.ask_question(42, {"question": "Choose"})
+        )
         with pytest.raises(RuntimeError, match="retained"):
             await request
 
@@ -458,7 +489,11 @@ def test_formatted_message_timeout_is_retried_until_acknowledged(bot: UrukBot, m
 
 
 def test_rejected_formatting_falls_back_to_plain_text(bot: UrukBot, monkeypatch: pytest.MonkeyPatch) -> None:
-    box = Text(text="Answer", entities=[RenderedEntity(type="bold", offset=0, length=6)], content_trace=ContentTrace(source_type="text"))
+    box = Text(
+        text="Answer",
+        entities=[RenderedEntity(type="bold", offset=0, length=6)],
+        content_trace=ContentTrace(source_type="text"),
+    )
     monkeypatch.setattr(bot_module, "telegramify", AsyncMock(return_value=[box]))
     bot._application().bot.send_message.side_effect = [BadRequest("can't parse entities"), _message(bot, "Answer", 42)]
 
@@ -468,7 +503,9 @@ def test_rejected_formatting_falls_back_to_plain_text(bot: UrukBot, monkeypatch:
     assert "entities" not in bot._application().bot.send_message.await_args.kwargs
 
 
-def test_stalled_formatting_delivers_the_saved_answer_as_plain_text(bot: UrukBot, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stalled_formatting_delivers_the_saved_answer_as_plain_text(
+    bot: UrukBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async def stalled_render(*_args: object, **_kwargs: object) -> None:
         await asyncio.Event().wait()
 
@@ -494,10 +531,16 @@ def test_outbox_command_lists_and_recovers_blocked_answers(bot: UrukBot) -> None
 
         assert "blocked" in bot._application().bot.send_message.await_args.kwargs["text"]
 
-        await bot._cmd_outbox(_update(bot, f"/outbox resend {delivery_id}", 1), MagicMock(args=["resend", str(delivery_id)]))
+        await bot._cmd_outbox(
+            _update(bot, f"/outbox resend {delivery_id}", 1), MagicMock(args=["resend", str(delivery_id)])
+        )
         await _wait_until(lambda: not bot._outbox.pending())
 
-        recovered = [call.kwargs for call in bot._application().bot.send_message.await_args_list if call.kwargs["text"] == "Recover this answer"]
+        recovered = [
+            call.kwargs
+            for call in bot._application().bot.send_message.await_args_list
+            if call.kwargs["text"] == "Recover this answer"
+        ]
         assert recovered[-1]["message_thread_id"] is None
 
     asyncio.run(scenario())
@@ -539,9 +582,14 @@ def test_auto_timeout_does_not_skip_the_unanswered_issue(bot: UrukBot, monkeypat
 
 
 @pytest.mark.parametrize("choice", ["skip", "astra"])
-def test_auto_choices_show_the_next_issue_without_outcome_edits(bot: UrukBot, monkeypatch: pytest.MonkeyPatch, choice: str) -> None:
+def test_auto_choices_show_the_next_issue_without_outcome_edits(
+    bot: UrukBot, monkeypatch: pytest.MonkeyPatch, choice: str
+) -> None:
     async def scenario() -> None:
-        issues: list[Issue] = [MagicMock(spec=Issue, repository="owner/project", number=number, title=f"Issue {number}", is_pr=False) for number in (1, 2)]
+        issues: list[Issue] = [
+            MagicMock(spec=Issue, repository="owner/project", number=number, title=f"Issue {number}", is_pr=False)
+            for number in (1, 2)
+        ]
         bot.backlog = issues
         monkeypatch.setattr(bot, "_next_backlog_items", AsyncMock(return_value=issues))
         monkeypatch.setattr(bot, "_repo_for_backlog_issue", lambda issue: bot.config.data_dir)
@@ -553,7 +601,13 @@ def test_auto_choices_show_the_next_issue_without_outcome_edits(bot: UrukBot, mo
         first_pid = next(iter(bot.pending))
 
         await bot._on_button(_button(bot, f"a:{first_pid}:{choice}", 1), MagicMock())
-        await _wait_until(lambda: bool(bot.pending) and first_pid not in bot.pending and bot._application().bot.send_message.await_count >= 2)
+        await _wait_until(
+            lambda: (
+                bool(bot.pending)
+                and first_pid not in bot.pending
+                and bot._application().bot.send_message.await_count >= 2
+            )
+        )
 
         texts = [call.kwargs["text"] for call in bot._application().bot.send_message.await_args_list]
         assert "owner/project#2" in texts[-1]
@@ -568,14 +622,18 @@ def test_auto_choices_show_the_next_issue_without_outcome_edits(bot: UrukBot, mo
         await flow
 
         assert not bot.pending
-        assert bot.backlog_skipped == ({"owner/project#1", "owner/project#2"} if choice == "skip" else {"owner/project#2"})
+        assert bot.backlog_skipped == (
+            {"owner/project#1", "owner/project#2"} if choice == "skip" else {"owner/project#2"}
+        )
 
     asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("is_pr", [False, True])
 @pytest.mark.parametrize("started", [False, True])
-def test_auto_tracks_only_started_tasks(bot: UrukBot, monkeypatch: pytest.MonkeyPatch, is_pr: bool, started: bool) -> None:
+def test_auto_tracks_only_started_tasks(
+    bot: UrukBot, monkeypatch: pytest.MonkeyPatch, is_pr: bool, started: bool
+) -> None:
     async def scenario() -> None:
         issue = MagicMock(spec=Issue, repository="owner/project", number=7, title="Fix", is_pr=is_pr)
         bot.backlog = [issue]
@@ -607,7 +665,9 @@ def test_new_task_uses_and_persists_its_worktree(bot: UrukBot, monkeypatch: pyte
         bot._application().bot.create_forum_topic.return_value = SimpleNamespace(message_thread_id=42)
         prompt = "Fix https://github.com/owner/project/issues/7"
 
-        started = await bot._start_session(_message(bot, "start", 1), provider, "model", None, str(bot.config.data_dir), prompt)
+        started = await bot._start_session(
+            _message(bot, "start", 1), provider, "model", None, str(bot.config.data_dir), prompt
+        )
 
         assert started
         prepare.assert_called_once_with(bot.config.data_dir, 7)
@@ -626,7 +686,9 @@ def test_worktree_failure_does_not_create_a_topic_or_agent(bot: UrukBot, monkeyp
         prepare = MagicMock(side_effect=RuntimeError("branch already in use"))
         monkeypatch.setattr(bot_module, "_prepare_worktree", prepare)
 
-        started = await bot._start_session(_message(bot, "start", 1), "claude", "opus", None, str(bot.config.data_dir), "Fix the bug")
+        started = await bot._start_session(
+            _message(bot, "start", 1), "claude", "opus", None, str(bot.config.data_dir), "Fix the bug"
+        )
 
         assert not started
         bot._application().bot.create_forum_topic.assert_not_awaited()
@@ -644,7 +706,9 @@ def test_existing_task_prevents_a_second_agent_in_its_worktree(bot: UrukBot, mon
         bot.store.set(TaskInfo(topic_id=42, repo=str(worktree), title="Existing work"))
         monkeypatch.setattr(bot_module, "_prepare_worktree", MagicMock(return_value=worktree))
 
-        started = await bot._start_session(_message(bot, "start", 1), "claude", "opus", None, str(bot.config.data_dir), "Fix the bug", issue_number=7)
+        started = await bot._start_session(
+            _message(bot, "start", 1), "claude", "opus", None, str(bot.config.data_dir), "Fix the bug", issue_number=7
+        )
 
         assert not started
         bot._application().bot.create_forum_topic.assert_not_awaited()
@@ -715,7 +779,13 @@ def test_claude_does_not_invent_an_answer_when_a_question_is_cancelled(bot: Uruk
     async def scenario() -> None:
         ui = AsyncMock()
         ui.ask_question.side_effect = _InteractionCancelledError("cancelled")
-        agent = ClaudeAgentTask(ui, TaskInfo(42, str(bot.config.data_dir), "task"), permission_mode="default", default_model=None, on_state_change=lambda: None)
+        agent = ClaudeAgentTask(
+            ui,
+            TaskInfo(42, str(bot.config.data_dir), "task"),
+            permission_mode="default",
+            default_model=None,
+            on_state_change=lambda: None,
+        )
 
         result = await agent._on_permission("AskUserQuestion", {"questions": [{"question": "Choose"}]}, MagicMock())
 
@@ -727,18 +797,29 @@ def test_claude_does_not_invent_an_answer_when_a_question_is_cancelled(bot: Uruk
 
 def test_claude_tool_bursts_leave_progress_answers_and_errors_visible(bot: UrukBot) -> None:
     async def scenario() -> None:
-        agent = ClaudeAgentTask(bot, TaskInfo(42, str(bot.config.data_dir), "task"), permission_mode="default", default_model=None, on_state_change=lambda: None)
+        agent = ClaudeAgentTask(
+            bot,
+            TaskInfo(42, str(bot.config.data_dir), "task"),
+            permission_mode="default",
+            default_model=None,
+            on_state_change=lambda: None,
+        )
 
         await agent._handle_message(AssistantMessage(content=[TextBlock("Checking the tests.")], model="sonnet"))
 
         # Repeated commands and edits must not add messages between written updates.
         for _ in range(10):
-            await agent._handle_message(AssistantMessage(content=[
-                ToolUseBlock(id="bash", name="Bash", input={"command": "pytest"}),
-                ToolUseBlock(id="edit", name="Edit", input={"file_path": "app.py"}),
-                ToolUseBlock(id="write", name="Write", input={"file_path": "test_app.py"}),
-                ToolUseBlock(id="notebook", name="NotebookEdit", input={"notebook_path": "analysis.ipynb"}),
-            ], model="sonnet"))
+            await agent._handle_message(
+                AssistantMessage(
+                    content=[
+                        ToolUseBlock(id="bash", name="Bash", input={"command": "pytest"}),
+                        ToolUseBlock(id="edit", name="Edit", input={"file_path": "app.py"}),
+                        ToolUseBlock(id="write", name="Write", input={"file_path": "test_app.py"}),
+                        ToolUseBlock(id="notebook", name="NotebookEdit", input={"notebook_path": "analysis.ipynb"}),
+                    ],
+                    model="sonnet",
+                )
+            )
 
         await agent._handle_message(AssistantMessage(content=[TextBlock("The tests pass.")], model="sonnet"))
 
@@ -746,7 +827,16 @@ def test_claude_tool_bursts_leave_progress_answers_and_errors_visible(bot: UrukB
         assert texts == ["Checking the tests.", "The tests pass."]
 
         # Error notices still reach Telegram even though routine activity is silent.
-        await agent._handle_message(ResultMessage(subtype="error_during_execution", duration_ms=0, duration_api_ms=0, is_error=True, num_turns=1, session_id="session"))
+        await agent._handle_message(
+            ResultMessage(
+                subtype="error_during_execution",
+                duration_ms=0,
+                duration_api_ms=0,
+                is_error=True,
+                num_turns=1,
+                session_id="session",
+            )
+        )
 
         assert "turn ended with error" in bot._application().bot.send_message.await_args.kwargs["text"]
 
@@ -755,9 +845,16 @@ def test_claude_tool_bursts_leave_progress_answers_and_errors_visible(bot: UrukB
 
 def test_codex_tool_bursts_leave_progress_answers_and_errors_visible(bot: UrukBot) -> None:
     async def scenario() -> None:
-        agent = CodexAgentTask(bot, TaskInfo(42, str(bot.config.data_dir), "task", provider="openai"), on_state_change=lambda: None)
+        agent = CodexAgentTask(
+            bot, TaskInfo(42, str(bot.config.data_dir), "task", provider="openai"), on_state_change=lambda: None
+        )
 
-        await agent._handle_event(MagicMock(method="item/completed", payload=SimpleNamespace(item=SimpleNamespace(type="agentMessage", text="Checking the tests."))))
+        await agent._handle_event(
+            MagicMock(
+                method="item/completed",
+                payload=SimpleNamespace(item=SimpleNamespace(type="agentMessage", text="Checking the tests.")),
+            )
+        )
 
         # Command, MCP, dynamic-tool, and file-change events stay out of the topic.
         items = [
@@ -770,16 +867,35 @@ def test_codex_tool_bursts_leave_progress_answers_and_errors_visible(bot: UrukBo
             for method, item in items:
                 await agent._handle_event(MagicMock(method=method, payload=SimpleNamespace(item=item)))
 
-        await agent._handle_event(MagicMock(method="item/completed", payload=SimpleNamespace(item=SimpleNamespace(type="agentMessage", text="The tests pass."))))
+        await agent._handle_event(
+            MagicMock(
+                method="item/completed",
+                payload=SimpleNamespace(item=SimpleNamespace(type="agentMessage", text="The tests pass.")),
+            )
+        )
 
         texts = [call.kwargs["text"] for call in bot._application().bot.send_message.await_args_list]
         assert texts == ["Checking the tests.", "The tests pass."]
 
         # Failures and interruptions must remain visible.
-        await agent._handle_event(MagicMock(method="turn/completed", payload=SimpleNamespace(turn=SimpleNamespace(status=SimpleNamespace(value="failed"), error=SimpleNamespace(message="test failure")))))
+        await agent._handle_event(
+            MagicMock(
+                method="turn/completed",
+                payload=SimpleNamespace(
+                    turn=SimpleNamespace(
+                        status=SimpleNamespace(value="failed"), error=SimpleNamespace(message="test failure")
+                    )
+                ),
+            )
+        )
         assert "turn failed: test failure" in bot._application().bot.send_message.await_args.kwargs["text"]
 
-        await agent._handle_event(MagicMock(method="turn/completed", payload=SimpleNamespace(turn=SimpleNamespace(status=SimpleNamespace(value="interrupted")))))
+        await agent._handle_event(
+            MagicMock(
+                method="turn/completed",
+                payload=SimpleNamespace(turn=SimpleNamespace(status=SimpleNamespace(value="interrupted"))),
+            )
+        )
         assert "interrupted" in bot._application().bot.send_message.await_args.kwargs["text"]
 
     asyncio.run(scenario())
@@ -789,8 +905,18 @@ def test_claude_accepts_an_answer_after_both_uruk_timeouts(bot: UrukBot, monkeyp
     async def scenario() -> None:
         bot.config = replace(bot.config, interaction_timeout=0.01)
         monkeypatch.setattr(bot_module, "_UPDATE_TIMEOUT", 0.01)
-        agent = ClaudeAgentTask(bot, TaskInfo(42, str(bot.config.data_dir), "task"), permission_mode="default", default_model=None, on_state_change=lambda: None)
-        request = asyncio.create_task(agent._on_permission("AskUserQuestion", {"questions": [{"question": "Choose", "options": [{"label": "Yes"}]}]}, MagicMock()))
+        agent = ClaudeAgentTask(
+            bot,
+            TaskInfo(42, str(bot.config.data_dir), "task"),
+            permission_mode="default",
+            default_model=None,
+            on_state_change=lambda: None,
+        )
+        request = asyncio.create_task(
+            agent._on_permission(
+                "AskUserQuestion", {"questions": [{"question": "Choose", "options": [{"label": "Yes"}]}]}, MagicMock()
+            )
+        )
         await _wait_until(lambda: bool(bot.pending))
 
         # Agent input waits run outside Telegram's command dispatcher.
@@ -809,7 +935,9 @@ def test_claude_accepts_an_answer_after_both_uruk_timeouts(bot: UrukBot, monkeyp
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "nan", "inf", "abc"])
-def test_interaction_timeout_requires_finite_positive_seconds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+def test_interaction_timeout_requires_finite_positive_seconds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test")
     monkeypatch.setenv("URUK_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("URUK_INTERACTION_TIMEOUT", value)
@@ -831,7 +959,15 @@ def test_sequential_telegram_dispatch_can_finish_attach(bot: UrukBot, monkeypatc
         monkeypatch.setattr(bot, "_discover_attach_candidates", AsyncMock(return_value=[candidate]))
         attached = AsyncMock()
         monkeypatch.setattr(bot, "_attach_candidate", attached)
-        command = Message(message_id=10, date=datetime.now(UTC), chat=Chat(-123, "supergroup"), from_user=User(456, "Owner", is_bot=False), text="/attach", entities=[MessageEntity("bot_command", 0, 7)], message_thread_id=1)
+        command = Message(
+            message_id=10,
+            date=datetime.now(UTC),
+            chat=Chat(-123, "supergroup"),
+            from_user=User(456, "Owner", is_bot=False),
+            text="/attach",
+            entities=[MessageEntity("bot_command", 0, 7)],
+            message_thread_id=1,
+        )
         command.set_bot(app.bot)
 
         # Both updates use PTB's default sequential dispatcher, with no network calls.

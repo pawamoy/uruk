@@ -34,6 +34,7 @@ def _git(repo: Path, *arguments: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf8",
     ).stdout.strip()
 
 

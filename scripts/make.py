@@ -39,7 +39,7 @@ PYTHON_DEV = "3.16"
 def shell(cmd: str, *, capture_output: bool = False, **kwargs: Any) -> str | None:
     """Run a shell command."""
     if capture_output:
-        return subprocess.check_output(cmd, shell=True, text=True, **kwargs)  # noqa: S602
+        return subprocess.check_output(cmd, shell=True, text=True, encoding="utf8", **kwargs)  # noqa: S602
     subprocess.run(cmd, shell=True, check=True, stderr=subprocess.STDOUT, **kwargs)  # noqa: S602
     return None
 

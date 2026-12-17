@@ -236,13 +236,20 @@ class UrukBot:
         app.add_handler(CallbackQueryHandler(self._bounded_handler(self._on_button)))
         app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, self._bounded_handler(self._on_text)))
         app.add_handler(MessageHandler(filters.COMMAND, self._bounded_handler(self._on_unknown_command)))
-        app.add_handler(MessageHandler(filters.ALL & ~filters.TEXT & ~filters.StatusUpdate.ALL, self._bounded_handler(self._on_non_text)))
+        app.add_handler(
+            MessageHandler(
+                filters.ALL & ~filters.TEXT & ~filters.StatusUpdate.ALL, self._bounded_handler(self._on_non_text)
+            )
+        )
         # Handler groups are processed in order. This deliberately comes after the
         # command handlers so the panel follows each command's response.
         app.add_handler(MessageHandler(filters.COMMAND, self._bounded_handler(self._show_command_panel)), group=1)
 
-    def _bounded_handler(self, callback: Callable[[Update, ContextTypes.DEFAULT_TYPE], Awaitable[None]]) -> Callable[[Update, ContextTypes.DEFAULT_TYPE], Coroutine[Any, Any, None]]:
+    def _bounded_handler(
+        self, callback: Callable[[Update, ContextTypes.DEFAULT_TYPE], Awaitable[None]]
+    ) -> Callable[[Update, ContextTypes.DEFAULT_TYPE], Coroutine[Any, Any, None]]:
         """Keep a stalled command or SDK call from holding the update dispatcher."""
+
         async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             try:
                 async with asyncio.timeout(_UPDATE_TIMEOUT):
@@ -250,11 +257,17 @@ class UrukBot:
             except TimeoutError:
                 logger.warning("Telegram handler timed out")
                 if self._auth(update):
-                    self._queue_notice(self._message(update).message_thread_id, "⌛ That action timed out. You can retry it, or use /cancel to stop a waiting flow.")
+                    self._queue_notice(
+                        self._message(update).message_thread_id,
+                        "⌛ That action timed out. You can retry it, or use /cancel to stop a waiting flow.",
+                    )
             except Exception:  # noqa: BLE001
                 logger.exception("Telegram handler failed")
                 if self._auth(update):
-                    self._queue_notice(self._message(update).message_thread_id, "⚠️ That action failed. You can retry it; see the bot logs for details.")
+                    self._queue_notice(
+                        self._message(update).message_thread_id,
+                        "⚠️ That action failed. You can retry it; see the bot logs for details.",
+                    )
 
         return handle
 
@@ -298,7 +311,9 @@ class UrukBot:
         topic_id = self._topic_key(topic_id)
         return any((task := mapping.get(topic_id)) is not None and not task.done() for mapping in self._flow_maps())
 
-    def _start_flow(self, mapping: dict[int | None, asyncio.Task], topic_id: int | None, operation: Callable[[], Awaitable[None]]) -> None:
+    def _start_flow(
+        self, mapping: dict[int | None, asyncio.Task], topic_id: int | None, operation: Callable[[], Awaitable[None]]
+    ) -> None:
         """Run a dialogue without blocking Telegram's update dispatcher."""
         topic_id = self._topic_key(topic_id)
 
@@ -339,7 +354,9 @@ class UrukBot:
             cancelled = True
         return cancelled
 
-    async def _wait_for_reply(self, pid: int, pending: _Pending, text: str, *, expires_after: float | None, **kwargs: Any) -> Any:
+    async def _wait_for_reply(
+        self, pid: int, pending: _Pending, text: str, *, expires_after: float | None, **kwargs: Any
+    ) -> Any:
         """Wait for a reply with the caller's timeout and clean up on every exit."""
         pending.topic_id = self._topic_key(pending.topic_id)
         self.pending[pid] = pending
@@ -437,7 +454,10 @@ class UrukBot:
                 task = self._get_task(topic_id)
                 if task is not None:
                     if task.turn_running:
-                        await self._send(topic_id, "⏳ Finishing this turn before releasing it to your terminal… Use /cancel to stop the handoff.")
+                        await self._send(
+                            topic_id,
+                            "⏳ Finishing this turn before releasing it to your terminal… Use /cancel to stop the handoff.",
+                        )
                     while task.turn_running:  # noqa: ASYNC110
                         await asyncio.sleep(0.25)
                     # Close the SDK client between turns, after the last turn finishes.
@@ -524,13 +544,20 @@ class UrukBot:
 
     async def send_text(self, topic_id: int, text: str) -> None:
         """Persist a complete agent response before formatting or delivering any part."""
-        await self._outbox.send("renderText", {"chat_id": self.config.chat_id, "message_thread_id": topic_id, "text": text})
+        await self._outbox.send(
+            "renderText", {"chat_id": self.config.chat_id, "message_thread_id": topic_id, "text": text}
+        )
 
     async def _deliver_message(self, operation: str, data: dict) -> Any:
         bot = self._application().bot
         if isinstance(bot, _DurableBot):
             return await bot.deliver(operation, data)
-        methods = {"sendMessage": "send_message", "sendDocument": "send_document", "sendPhoto": "send_photo", "editMessageReplyMarkup": "edit_message_reply_markup"}
+        methods = {
+            "sendMessage": "send_message",
+            "sendDocument": "send_document",
+            "sendPhoto": "send_photo",
+            "editMessageReplyMarkup": "edit_message_reply_markup",
+        }
         return await getattr(bot, methods[operation])(**data)
 
     async def _prepare_text(self, data: dict) -> list[tuple[str, dict]]:
@@ -542,15 +569,29 @@ class UrukBot:
             async with asyncio.timeout(_RENDER_TIMEOUT):
                 boxes = await telegramify(text, max_message_length=_MESSAGE_LIMIT, min_file_lines=_MIN_FILE_LINES)
         except Exception:  # noqa: BLE001
-            logger.opt(exception=True).warning("telegramify failed for topic {}, sending plain text", data.get("message_thread_id"))
+            logger.opt(exception=True).warning(
+                "telegramify failed for topic {}, sending plain text", data.get("message_thread_id")
+            )
             return [("sendMessage", {**destination, "text": part}) for part in _chunk(text)]
         parts = []
         for box in boxes:
             if isinstance(box, Text):
                 parts.append(("sendMessage", {**destination, "text": box.text, "entities": _to_entities(box.entities)}))
             else:
-                operation, field_name = ("sendDocument", "document") if isinstance(box, File) else ("sendPhoto", "photo")
-                parts.append((operation, {**destination, field_name: InputFile(box.file_data, filename=box.file_name), "caption": box.caption_text or None, "caption_entities": _to_entities(box.caption_entities)}))
+                operation, field_name = (
+                    ("sendDocument", "document") if isinstance(box, File) else ("sendPhoto", "photo")
+                )
+                parts.append(
+                    (
+                        operation,
+                        {
+                            **destination,
+                            field_name: InputFile(box.file_data, filename=box.file_name),
+                            "caption": box.caption_text or None,
+                            "caption_entities": _to_entities(box.caption_entities),
+                        },
+                    )
+                )
         return parts or [("sendMessage", {**destination, "text": part}) for part in _chunk(text)]
 
     async def send_activity(self, topic_id: int, text: str) -> None:
@@ -581,7 +622,9 @@ class UrukBot:
                 ],
             ],
         )
-        return await self._wait_for_reply(pid, pending, text, expires_after=None, parse_mode=ParseMode.HTML, reply_markup=markup)
+        return await self._wait_for_reply(
+            pid, pending, text, expires_after=None, parse_mode=ParseMode.HTML, reply_markup=markup
+        )
 
     async def ask_question(self, topic_id: int | None, question: dict) -> str:
         """Wait for a selected or typed answer, expiring only setup questions in General."""
@@ -618,12 +661,18 @@ class UrukBot:
         return InlineKeyboardMarkup(rows)
 
     async def _send(self, topic_id: int | None, text: str, **kwargs: Any) -> Message | None:
-        result = await self._outbox.send("sendMessage", {"chat_id": self.config.chat_id, "text": text, "message_thread_id": self._topic_key(topic_id), **kwargs})
+        result = await self._outbox.send(
+            "sendMessage",
+            {"chat_id": self.config.chat_id, "text": text, "message_thread_id": self._topic_key(topic_id), **kwargs},
+        )
         return result if isinstance(result, Message) else Message.de_json(result, self._application().bot)
 
     def _queue_notice(self, topic_id: int | None, text: str) -> None:
         """Persist handler failure feedback without holding the update dispatcher."""
-        self._outbox.enqueue("sendMessage", {"chat_id": self.config.chat_id, "message_thread_id": self._topic_key(topic_id), "text": text})
+        self._outbox.enqueue(
+            "sendMessage",
+            {"chat_id": self.config.chat_id, "message_thread_id": self._topic_key(topic_id), "text": text},
+        )
 
     # -- button presses ------------------------------------------------------------
 
@@ -652,7 +701,11 @@ class UrukBot:
             return
 
         expected_kind = {"perm": "p", "question": "q", "attach": "x", "auto": "a"}.get(pending.kind)
-        if kind != expected_kind or not isinstance(query.message, Message) or self._topic_key(query.message.message_thread_id) != pending.topic_id:
+        if (
+            kind != expected_kind
+            or not isinstance(query.message, Message)
+            or self._topic_key(query.message.message_thread_id) != pending.topic_id
+        ):
             await query.answer("Unknown action.")
             return
         if self.awaiting_text.get(pending.topic_id) is pending.future:
@@ -895,11 +948,15 @@ class UrukBot:
 
     async def _on_unknown_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:  # noqa: ARG002
         if self._auth(update):
-            await self._message(update).reply_text("Unknown command. Use /help for commands, or /cancel to stop the current flow.")
+            await self._message(update).reply_text(
+                "Unknown command. Use /help for commands, or /cancel to stop the current flow."
+            )
 
     async def _on_non_text(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:  # noqa: ARG002
         if self._auth(update):
-            await self._message(update).reply_text("Please send text or choose one of the buttons. Use /cancel to stop the current flow.")
+            await self._message(update).reply_text(
+                "Please send text or choose one of the buttons. Use /cancel to stop the current flow."
+            )
 
     async def _on_text(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:  # noqa: ARG002
         if not self._auth(update):
@@ -923,7 +980,9 @@ class UrukBot:
 
         for pending in self.pending.values():
             if pending.topic_id == topic_id and not pending.future.done():
-                await message.reply_text("Choose one of the buttons. For a question, use Other… to type an answer. Use /cancel to stop waiting.")
+                await message.reply_text(
+                    "Choose one of the buttons. For a question, use Other… to type an answer. Use /cancel to stop waiting."
+                )
                 return
 
         if topic_id is None:
@@ -1030,7 +1089,12 @@ class UrukBot:
         topic_id = self._message(update).message_thread_id
         if len(args) == 2 and args[0] == "resend" and args[1].isascii() and args[1].isdecimal():  # noqa: PLR2004
             recovered = self._outbox.resend(int(args[1]), self._message(update).chat_id, topic_id)
-            await self._send(topic_id, f"Delivery #{args[1]} queued for this topic." if recovered else "No blocked message with that ID was found.")
+            await self._send(
+                topic_id,
+                f"Delivery #{args[1]} queued for this topic."
+                if recovered
+                else "No blocked message with that ID was found.",
+            )
             return
         if args not in ([], ["retry"]):
             await self._send(topic_id, "Usage: /outbox [retry|resend ID]")
@@ -1041,11 +1105,15 @@ class UrukBot:
         if retried:
             lines.append(f"Retrying {retried} blocked deliveries.")
         for delivery in deliveries[:10]:
-            lines.append(f"#{delivery['id']} · {delivery['state']} · {delivery['operation']} · {delivery['topic']} · attempts: {delivery['attempts']}")
+            lines.append(
+                f"#{delivery['id']} · {delivery['state']} · {delivery['operation']} · {delivery['topic']} · attempts: {delivery['attempts']}"
+            )
             if delivery["last_error"]:
                 lines.append(delivery["last_error"][:200])
         if any(delivery["state"] == "blocked" for delivery in deliveries):
-            lines.append("Correct the error and use /outbox retry, or use /outbox resend ID to recover a message in this topic. Content stays on disk.")
+            lines.append(
+                "Correct the error and use /outbox retry, or use /outbox resend ID to recover a message in this topic. Content stays on disk."
+            )
         await self._send(self._message(update).message_thread_id, "\n".join(lines))
 
     async def _cmd_auto(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1110,7 +1178,9 @@ class UrukBot:
                 f"Work on GitHub {issue_kind} {issue.repository}#{issue.number}: {issue.title}\n"
                 f"https://github.com/{issue.repository}/{url_part}/{issue.number}"
             )
-            if await self._start_session(message, provider, model, None, str(repo), prompt, issue_number=None if issue.is_pr else issue.number):
+            if await self._start_session(
+                message, provider, model, None, str(repo), prompt, issue_number=None if issue.is_pr else issue.number
+            ):
                 self.backlog_started.add(key)
         reviewed = self.backlog_started | self.backlog_skipped
         if all(self._issue_key(issue) in reviewed for issue in self.backlog):
@@ -1149,6 +1219,7 @@ class UrukBot:
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf8",
                 timeout=10,
             )
         except FileNotFoundError as error:
@@ -1290,7 +1361,9 @@ class UrukBot:
             hint = " Use /repos to list them." if self.config.repos_root else ""
             await message.reply_text(f"Not a directory: {repo_argument}.{hint}")
             return False
-        if issue_number is None and (match := re.search(r"https://github\.com/[^/\s]+/[^/\s]+/issues/([1-9]\d*)\b", prompt)):
+        if issue_number is None and (
+            match := re.search(r"https://github\.com/[^/\s]+/[^/\s]+/issues/([1-9]\d*)\b", prompt)
+        ):
             issue_number = int(match[1])
         try:
             repo = await asyncio.to_thread(_prepare_worktree, repo, issue_number)
@@ -1465,6 +1538,7 @@ class UrukBot:
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf8",
                 timeout=5,
             )
             sessions = json.loads(result.stdout)
@@ -1603,7 +1677,9 @@ class UrukBot:
 
     async def _cancel_flows(self, topic_id: int | None) -> bool:
         topic_id = self._topic_key(topic_id)
-        flows = [task for mapping in self._flow_maps() if (task := mapping.get(topic_id)) is not None and not task.done()]
+        flows = [
+            task for mapping in self._flow_maps() if (task := mapping.get(topic_id)) is not None and not task.done()
+        ]
         for task in flows:
             task.cancel()
         if flows:
@@ -1621,7 +1697,11 @@ class UrukBot:
         topic_id = self._topic_key(message.message_thread_id)
         cancelled = await self._cancel_flows(topic_id)
         cancelled = self._cancel_interactions(topic_id) or cancelled
-        await message.reply_text("Cancelled. You can start again." if cancelled else "No interaction is waiting. Use /interrupt to stop an agent turn.")
+        await message.reply_text(
+            "Cancelled. You can start again."
+            if cancelled
+            else "No interaction is waiting. Use /interrupt to stop an agent turn."
+        )
 
     async def _cmd_restart(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:  # noqa: ARG002
         """Ask for confirmation before restarting Uruk from the General topic."""
@@ -1939,7 +2019,14 @@ def _run_bot() -> None:
     bot = UrukBot(config)
     app = (
         Application.builder()
-        .bot(_DurableBot(token=config.token, outbox=bot._outbox, rate_limiter=_TelegramRateLimiter(), request=HTTPXRequest(read_timeout=30, write_timeout=30, connect_timeout=10, pool_timeout=10)))
+        .bot(
+            _DurableBot(
+                token=config.token,
+                outbox=bot._outbox,
+                rate_limiter=_TelegramRateLimiter(),
+                request=HTTPXRequest(read_timeout=30, write_timeout=30, connect_timeout=10, pool_timeout=10),
+            )
+        )
         .post_init(bot.startup)
         .post_shutdown(bot.shutdown)
         .build()

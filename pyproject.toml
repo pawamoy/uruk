@@ -29,7 +29,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "claude-agent-sdk>=0.1",
+    "claude-agent-sdk>=0.1.46",
     "insiders",
     "loguru>=0.7",
     "openai-codex>=0.144.4",

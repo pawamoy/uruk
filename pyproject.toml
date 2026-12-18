@@ -31,7 +31,7 @@ classifiers = [
 dependencies = [
     "claude-agent-sdk>=0.1.46",
     "insiders",
-    "loguru>=0.7",
+    "loguru>=0.8",
     "openai-codex>=0.144.4",
     "python-telegram-bot>=21.0",
     "telegramify-markdown>=1.2.0",
